@@ -8,23 +8,17 @@ The dependency merge resolved an equivalent XML whitespace change in the project
 
 ## Provider integration
 
-The translator already accepts operator handlers. Register the supplied Select
-handler using its existing constructor; combine this dictionary with traversal
-handlers if the provider registers those too:
+The provider is now connected in this branch. Start queries with
+`MetagraphQueryRoot.Create(source)`, returning IQueryable<MetagraphElement>.
+It registers Select and traversal handlers, materializes sequences through
+ResultMaterializer.Materialize<T>(response, projection), and counts returned
+rows for scalars after projection. Its query object implements IOrderedQueryable<T>
+so standard OrderBy works. The provider owner's original branch is unchanged;
+integration changes are proposed in participant 5's review branch.
 
-```csharp
-var translator = new QueryTranslator<MetagraphElement>(
-    SelectTranslator<MetagraphElement>.CreateHandlers());
-var translation = translator.Translate(expression);
-var response = source.Execute(translation.Request, cancellationToken);
-IReadOnlyList<TResult> result = ResultMaterializer.Materialize<TResult>(
-    response, translation.Projection);
-```
-
-This is integration guidance for the provider owner, not a second provider.
-`QueryTranslator` is internal to the library; the public materializer is callable
-from outside the library. Existing handlers should be combined, not replaced.
-No automatic edit to another participant's provider was made.
+MetagraphClient remains participant 1's public facade responsibility. It can
+use MetagraphQueryRoot.Create(source) as its Elements entry point. End-to-end
+public-root examples and presentation material are in participant5-handoff.md.
 
 Full-element helpers remain compatible:
 
@@ -85,20 +79,20 @@ Scenario B uses the actual Traverse operator, traversal reader and mock. The tes
 registers a traversal adapter through the existing translator handler interface.
 SelectFields is ["$id"]. Result is one course-dotnet after deduplicating targets.
 
-These are component integration tests, not a claim that the public client/provider
-has been completed by its owner. Any/Count/ToListAsync remain provider responsibilities.
+The same scenarios are also verified through the public query root and the integrated
+provider, including ToListAsync, Count/Any and CountAsync/AnyAsync after projection.
 
 ## Validation
 
-.NET SDK 10.0.405. All 90 tests in the combined local branch passed, including
-17 first-block materialization cases and 14 new projection cases. The remaining
-59 cases are the team's mock, traversal and translator tests.
+.NET SDK 10.0.405. All 108 tests in the integration branch pass, including
+42 tests for participant 5 (17 full elements, 14 projections, 11 public integration)
+and all 66 existing team tests. The complete solution builds without warnings.
 
 ```sh
 dotnet test Metagraph/Metagraph.Linq.Tests/Metagraph.Linq.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false -p:BuildInParallel=false
 dotnet build Metagraph/Metagraph.slnx -m:1 -nr:false -p:UseSharedCompilation=false -p:BuildInParallel=false
 ```
 
-Next checkpoint: connect these entry points to participant 2's actual provider,
-run the two scenarios through MetagraphClient.Elements, confirm the missing-value
-policy and publish the dedicated branch/PR after GitHub access is connected.
+Next checkpoint: team review, especially the provider integration and the
+MetagraphElement public root type; participant 1 connects the client facade/demo.
+The mock owner confirmed the data contract per the user's message.
