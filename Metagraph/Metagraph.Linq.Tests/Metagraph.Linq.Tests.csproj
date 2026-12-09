@@ -18,4 +18,8 @@
         <Using Include="Xunit"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="../Metagraph.Linq.Mock/Metagraph.Linq.Mock.csproj" />
+    </ItemGroup>
+
 </Project>
