@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Metagraph.Linq.Demo/Metagraph.Linq.Demo.csproj" />
+  <Project Path="Metagraph.Linq.Mock/Metagraph.Linq.Mock.csproj" />
+  <Project Path="Metagraph.Linq.Tests/Metagraph.Linq.Tests.csproj" />
+  <Project Path="Metagraph.Linq/Metagraph.Linq.csproj" />
+</Solution>
