@@ -7,4 +7,9 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="../Metagraph.Linq/Metagraph.Linq.csproj" />
+        <ProjectReference Include="../Metagraph.Linq.Mock/Metagraph.Linq.Mock.csproj" />
+    </ItemGroup>
+
 </Project>
