@@ -149,16 +149,12 @@ public sealed class QueryTranslatorTests
     public void TranslatesTypeAndLimitForTheFirstWorkingScenario()
     {
         var students = Root.Where(x => x.Type == "Student");
-        var limited = students.Take(10);
-        var translator = WithHandlers(
-            (limited.Expression, (call, request) => request with { Take = ReadIntArgument(call) }));
-
-        var request = translator.Translate(limited.Expression).Request;
+        var request = Translator.Translate(students.Take(10).Expression).Request;
 
         Assert.Equal("Student", request.ElementType);
         Assert.Equal(10, request.Take);
         Assert.Empty(request.Filters);
-        var firstRequest = translator.Translate(students.Take(1).Expression).Request;
+        var firstRequest = Translator.Translate(students.Take(1).Expression).Request;
         var student = Assert.Single(new InMemoryMetagraphQuerySource().Execute(firstRequest).Elements);
         Assert.Equal("student-anna", student.Id);
     }
@@ -168,29 +164,13 @@ public sealed class QueryTranslatorTests
     {
         var course = 2L;
         var students = Root.Where(x => x.Type == "Student").Where(x => x.GetAttribute<long>("Course") == course);
-        var ordered = students.OrderBy(x => x.Name);
-        var skipped = ordered.Skip(1);
-        var page = skipped.Take(2);
+        var page = students.OrderBy(x => x.Name).Skip(1).Take(2);
         var projected = page.Select(x => new { x.Id, x.Name });
         var translator = WithHandlers(
-            (ordered.Expression, (_, request) =>
-            {
-                Assert.Equal("Student", request.ElementType);
-                AssertFilter(Assert.Single(request.Filters), "Course", "eq", "int64", 2L);
-                return request with { OrderBy = [new("Name")] };
-            }),
-            (skipped.Expression, (call, request) =>
-            {
-                Assert.Equal(new SortClauseDto("Name"), Assert.Single(request.OrderBy));
-                return request with { Skip = ReadIntArgument(call) };
-            }),
-            (page.Expression, (call, request) =>
-            {
-                Assert.Equal(1, request.Skip);
-                return request with { Take = ReadIntArgument(call) };
-            }),
             (projected.Expression, (_, request) =>
             {
+                Assert.Equal(new SortClauseDto("Name"), Assert.Single(request.OrderBy));
+                Assert.Equal(1, request.Skip);
                 Assert.Equal(2, request.Take);
                 return request with { SelectFields = ["$id", "Name"] };
             }));
@@ -214,6 +194,63 @@ public sealed class QueryTranslatorTests
                 Assert.Equal("student-dima", row["$id"]);
                 Assert.Equal("Dima", row["Name"]);
             });
+    }
+
+    [Theory]
+    [InlineData(-5, -1, 0, 0)]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(1, 2, 1, 2)]
+    public void NormalizesPagingCounts(int skip, int take, int expectedSkip, int expectedTake)
+    {
+        var request = Translator.Translate(Root.Skip(skip).Take(take).Expression).Request;
+
+        Assert.Equal(expectedSkip, request.Skip);
+        Assert.Equal(expectedTake, request.Take);
+        Assert.Equal(expectedTake, new InMemoryMetagraphQuerySource().Execute(request).Elements.Count);
+    }
+
+    [Fact]
+    public void SkipWithoutTakeLeavesTheLimitUnset()
+    {
+        var query = Root.Where(x => x.Type == "Student" && x.GetAttribute<long>("Course") == 2L).Skip(5);
+        var request = Translator.Translate(query.Expression).Request;
+        var response = new InMemoryMetagraphQuerySource().Execute(request);
+
+        Assert.Equal(5, request.Skip);
+        Assert.Null(request.Take);
+        Assert.Equal(5, response.TotalCount);
+        Assert.Empty(response.Elements);
+    }
+
+    [Fact]
+    public void DescendingSortKeepsEqualKeysInSourceOrderBeforePaging()
+    {
+        var query = Root.Where(x => x.Type == "Student" && x.GetAttribute<long>("Course") == 2L)
+            .OrderByDescending(x => x.Name).Skip(3).Take(2);
+        var request = Translator.Translate(query.Expression).Request;
+        var response = new InMemoryMetagraphQuerySource().Execute(request);
+
+        Assert.Equal(new SortClauseDto("Name", Descending: true), Assert.Single(request.OrderBy));
+        Assert.Equal(new[] { "student-anna", "student-boris" }, response.Elements.Select(element => element.Id));
+    }
+
+    [Fact]
+    public void SortUsesTheSameFieldNamesAsFilters()
+    {
+        var byId = Translator.Translate(Root.OrderBy(x => x.Id).Expression).Request;
+        var byCourse = Translator.Translate(Root.OrderByDescending(x => x.GetAttribute<long>("Course")).Expression).Request;
+
+        Assert.Equal(new SortClauseDto("$id"), Assert.Single(byId.OrderBy));
+        Assert.Equal(new SortClauseDto("Course", Descending: true), Assert.Single(byCourse.OrderBy));
+    }
+
+    [Fact]
+    public void RejectsComputedSortKeys()
+    {
+        var query = Root.OrderBy(x => x.Name.Length);
+
+        Assert.Contains("OrderBy: expected a direct element property", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(query.Expression)).Message);
     }
 
     [Fact]
@@ -255,6 +292,12 @@ public sealed class QueryTranslatorTests
         Assert.Equal(0, handlerCalls);
         Assert.Contains("Take cannot follow Take", Assert.Throws<NotSupportedException>(() =>
             translator.Translate(page.Take(1).Expression)).Message);
+        Assert.Contains("Skip cannot follow Take", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(page.Skip(1).Expression)).Message);
+        Assert.Contains("Skip cannot follow Skip", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(Root.Skip(1).Skip(1).Expression)).Message);
+        Assert.Contains("OrderByDescending cannot follow OrderBy", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(Root.OrderBy(x => x.Name).OrderByDescending(x => x.Id).Expression)).Message);
     }
 
     [Fact]
@@ -264,8 +307,12 @@ public sealed class QueryTranslatorTests
             Translator.Translate(Root.Where((x, index) => index == 0).Expression)).Message);
         Assert.Contains("Take: this query operator or overload", Assert.Throws<NotSupportedException>(() =>
             Translator.Translate(Root.Take(0..1).Expression)).Message);
-        Assert.Contains("Take: no translation handler", Assert.Throws<NotSupportedException>(() =>
-            Translator.Translate(Root.Where(x => x.Type == "Student").Take(1).Expression)).Message);
+        Assert.Contains("OrderBy: this query operator or overload", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(Root.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Expression)).Message);
+        Assert.Contains("ThenBy: this query operator or overload", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(Root.OrderBy(x => x.Name).ThenBy(x => x.Id).Expression)).Message);
+        Assert.Contains("Select: no translation handler", Assert.Throws<NotSupportedException>(() =>
+            Translator.Translate(Root.Select(x => x.Id).Expression)).Message);
     }
 
     [Fact]
@@ -326,8 +373,6 @@ public sealed class QueryTranslatorTests
         Assert.Contains("lossless integral conversions", Assert.Throws<NotSupportedException>(() =>
             Translator.Translate(query.Expression)).Message);
     }
-
-    private static int ReadIntArgument(MethodCallExpression call) => (int)((ConstantExpression)call.Arguments[1]).Value!;
 
     private static QueryTranslator<TestElement> WithHandlers(
         params (Expression Call, Func<MethodCallExpression, StructuredQueryRequest, StructuredQueryRequest> Handler)[]
