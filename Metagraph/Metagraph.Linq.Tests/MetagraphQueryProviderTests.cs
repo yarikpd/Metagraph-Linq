@@ -68,6 +68,30 @@ public sealed class MetagraphQueryProviderTests
         Assert.Equal("Course", source.Requests[1].ElementType);
     }
 
+    [Fact]
+    public async Task CompatibleObjectQueriesMaterializeSynchronouslyAndAsynchronously()
+    {
+        var elementSource = new CountingSource([CreateElement("student-anna", "Student")]);
+        IQueryable<object> elements = MetagraphQueryRoot.Create(elementSource).Take(1);
+
+        var syncElements = elements.ToList();
+        Assert.IsType<MetagraphElement>(Assert.Single(syncElements));
+        Assert.Equal(1, elementSource.CallCount);
+
+        var asyncElements = await elements.ToListAsync();
+        Assert.IsType<MetagraphElement>(Assert.Single(asyncElements));
+        Assert.Equal(2, elementSource.CallCount);
+
+        var projectionSource = new CountingSource([CreateElement("student-anna", "Student")]);
+        IQueryable<object> ids = MetagraphQueryRoot.Create(projectionSource).Take(1).Select(element => element.Id);
+
+        Assert.Equal("student-anna", Assert.Single(ids.ToList()));
+        Assert.Equal(1, projectionSource.CallCount);
+
+        Assert.Equal("student-anna", Assert.Single(await ids.ToListAsync()));
+        Assert.Equal(2, projectionSource.CallCount);
+    }
+
     private static MetagraphElementDto CreateElement(string id, string type) =>
         new(
             id,
@@ -107,6 +131,7 @@ public sealed class MetagraphQueryProviderTests
             return LastResponse;
         }
     }
+
     [Fact]
     public async Task ToListAsyncReturnsTheProjectedElements()
     {

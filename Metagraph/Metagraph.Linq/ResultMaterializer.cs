@@ -11,13 +11,13 @@ public static class ResultMaterializer
         ArgumentNullException.ThrowIfNull(response);
         if (projection is null)
         {
-            if (typeof(T) != typeof(MetagraphElement))
-                throw new NotSupportedException($"Materializing '{typeof(T).FullName}' requires a Select description.");
+            if (!typeof(T).IsAssignableFrom(typeof(MetagraphElement)))
+                throw new NotSupportedException($"Materializing '{typeof(T).FullName}' requires a compatible result type or a Select description.");
             return Array.AsReadOnly(MaterializeElements(response).Select(element => (T)(object)element).ToArray());
         }
 
-        if (projection.ReturnType != typeof(T))
-            throw new ArgumentException($"Select returns '{projection.ReturnType.FullName}', but expected '{typeof(T).FullName}'.", nameof(projection));
+        if (!typeof(T).IsAssignableFrom(projection.ReturnType))
+            throw new ArgumentException($"Select returns '{projection.ReturnType.FullName}', which is not assignable to '{typeof(T).FullName}'.", nameof(projection));
         var shape = ProjectionShape.Create(projection);
         if (response.Elements.Count != 0)
             throw new InvalidOperationException("Select requires projected rows; the response contains full elements.");
