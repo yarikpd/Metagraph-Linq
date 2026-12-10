@@ -72,6 +72,21 @@ public sealed class InMemoryMetagraphQuerySourceTests
     }
 
     [Fact]
+    public void ExecuteReturnsAllSecondCourseStudentsInAscendingNameOrder()
+    {
+        var result = _source.Execute(new StructuredQueryRequest
+        {
+            ElementType = "Student",
+            Filters = [new("Course", "eq", TypedLiteralDto.From(2L))],
+            OrderBy = [new("Name")]
+        });
+
+        Assert.Equal(
+            ["student-anna", "student-boris", "student-dima", "student-elena", "student-vera"],
+            result.Elements.Select(element => element.Id));
+    }
+
+    [Fact]
     public void ExecuteKeepsEqualKeysInSourceOrderWhenSortingDescending()
     {
         var result = _source.Execute(new StructuredQueryRequest

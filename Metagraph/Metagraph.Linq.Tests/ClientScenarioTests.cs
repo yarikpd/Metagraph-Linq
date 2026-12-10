@@ -91,6 +91,11 @@ public sealed class ClientScenarioTests
     [Fact]
     public async Task WhereAfterTakeFailsOnExecutionBeforeCallingSource()
     {
+        var dataset = new InMemoryMetagraphQuerySource().Execute(new StructuredQueryRequest()).Elements;
+        Assert.Equal("course-dotnet", dataset.First().Id);
+        var localStudents = dataset.Take(1).Where(x => x.Type == "Student").ToArray();
+        Assert.Empty(localStudents);
+
         var query = new MetagraphClient(source).Elements.Take(1).Where(x => x.Type == "Student");
         var error = await Assert.ThrowsAsync<NotSupportedException>(() => query.ToListAsync());
         Assert.Contains("Where cannot follow Take", error.Message);
