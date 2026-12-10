@@ -29,8 +29,19 @@ internal static class SampleMetagraph
         CreateElement("topic-linq", "Topic", "LINQ")
     ];
 
-    internal static IReadOnlyDictionary<string, MetagraphElementDto> ElementsById { get; } =
-        Elements.ToFrozenDictionary(element => element.Id, StringComparer.Ordinal);
+    internal static IReadOnlyList<MetagraphElementDto> MinimalElements { get; } = CreateMinimalElements();
+
+    private static IReadOnlyList<MetagraphElementDto> CreateMinimalElements()
+    {
+        var elements = Elements.Take(2).ToArray();
+        var ids = elements.Select(element => element.Id).ToHashSet(StringComparer.Ordinal);
+        return elements.Select(element => element with
+        {
+            Children = Array.AsReadOnly(element.Children.Where(ids.Contains).ToArray()),
+            Links = Array.AsReadOnly(element.Links.Where(link =>
+                ids.Contains(link.FromId) && ids.Contains(link.ToId)).ToArray())
+        }).ToArray();
+    }
 
     private static MetagraphElementDto CreateStudent(string id, string name, long course, bool isActive) =>
         CreateElement(id, "Student", name, course, isActive);
