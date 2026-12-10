@@ -11,16 +11,15 @@ public static class ResultMaterializer
         ArgumentNullException.ThrowIfNull(response);
         if (projection is null)
         {
-            if (typeof(T) != typeof(MetagraphElement))
-                throw new NotSupportedException($"Materializing '{typeof(T).FullName}' requires a Select description.");
+            if (!typeof(T).IsAssignableFrom(typeof(MetagraphElement)))
+                throw new NotSupportedException($"Materializing '{typeof(T).FullName}' requires a compatible result type or a Select description.");
             return Array.AsReadOnly(MaterializeElements(response).Select(element => (T)(object)element).ToArray());
         }
 
-        if (projection.ReturnType != typeof(T))
-            throw new ArgumentException($"Select returns '{projection.ReturnType.FullName}', but expected '{typeof(T).FullName}'.", nameof(projection));
+        if (!typeof(T).IsAssignableFrom(projection.ReturnType))
+            throw new ArgumentException($"Select returns '{projection.ReturnType.FullName}', which is not assignable to '{typeof(T).FullName}'.", nameof(projection));
         var shape = ProjectionShape.Create(projection);
-        if (response.Elements.Count != 0)
-            throw new InvalidOperationException("Select requires projected rows; the response contains full elements.");
+        EnsureResponseShape(response, projected: true);
         return Array.AsReadOnly(response.Rows.Select(row => (T)shape.Read(row)!).ToArray());
     }
 
@@ -41,12 +40,27 @@ public static class ResultMaterializer
     public static IReadOnlyList<MetagraphElement> MaterializeElements(StructuredQueryResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);
-        if (response.Rows.Count != 0)
+        EnsureResponseShape(response, projected: false);
+        return Array.AsReadOnly(response.Elements.Select(FromDto).ToArray());
+    }
+
+    internal static int GetPageSize(StructuredQueryResponse response, bool projected)
+    {
+        EnsureResponseShape(response, projected);
+        return projected ? response.Rows.Count : response.Elements.Count;
+    }
+
+    private static void EnsureResponseShape(StructuredQueryResponse response, bool projected)
+    {
+        if (projected && response.Elements.Count != 0)
         {
-            throw new NotSupportedException(
-                "MaterializeElements cannot read projected rows. Use the projection materializer with the Select description.");
+            throw new InvalidOperationException("Select requires projected rows; the response contains full elements.");
         }
 
-        return Array.AsReadOnly(response.Elements.Select(FromDto).ToArray());
+        if (!projected && response.Rows.Count != 0)
+        {
+            throw new NotSupportedException(
+                "A full-element query cannot read projected rows. Use the projection materializer with the Select description.");
+        }
     }
 }

@@ -97,13 +97,13 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
     internal Task<int> ExecuteCountAsync<T>(Expression expression, CancellationToken cancellationToken)
     {
         var (response, projection) = ExecuteResponse(expression, cancellationToken);
-        return Task.FromResult(PageSize(response, projection));
+        return Task.FromResult(ResultMaterializer.GetPageSize(response, projection is not null));
     }
 
     internal Task<bool> ExecuteAnyAsync<T>(Expression expression, CancellationToken cancellationToken)
     {
         var (response, projection) = ExecuteResponse(expression, cancellationToken);
-        return Task.FromResult(PageSize(response, projection) > 0);
+        return Task.FromResult(ResultMaterializer.GetPageSize(response, projection is not null) > 0);
     }
 
     private object ExecuteScalar(Expression expression)
@@ -114,12 +114,9 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
             throw new NotSupportedException($"Terminal operator '{expression}' is not supported yet.");
 
         var (response, projection) = ExecuteResponse(call.Arguments[0]);
-        var count = PageSize(response, projection);
+        var count = ResultMaterializer.GetPageSize(response, projection is not null);
         return call.Method.Name == nameof(Queryable.Count) ? (object)count : count > 0;
     }
-
-    private static int PageSize(StructuredQueryResponse response, LambdaExpression? projection) =>
-        projection is null ? response.Elements.Count : response.Rows.Count;
 
     private (StructuredQueryResponse Response, LambdaExpression? Projection) ExecuteResponse(
         Expression expression, CancellationToken cancellationToken = default)

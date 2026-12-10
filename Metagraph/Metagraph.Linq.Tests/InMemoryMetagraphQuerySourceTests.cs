@@ -7,6 +7,28 @@ public sealed class InMemoryMetagraphQuerySourceTests
     private readonly IMetagraphQuerySource _source = new InMemoryMetagraphQuerySource();
 
     [Fact]
+    public void MinimalSnapshotMatchesTheFirstMilestoneAndKeepsOnlyInternalLinks()
+    {
+        var source = InMemoryMetagraphQuerySource.CreateMinimal();
+        var snapshot = source.Execute(new StructuredQueryRequest());
+        Assert.Equal(new[] { "course-dotnet", "student-anna" }, snapshot.Elements.Select(element => element.Id));
+
+        var firstQuery = new StructuredQueryRequest { ElementType = "Student", Take = 10 };
+        var result = source.Execute(firstQuery);
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal("student-anna", Assert.Single(result.Elements).Id);
+
+        var targets = source.Execute(firstQuery with { Traversals = [new("outbound", "Attends", "Course")] });
+        var course = Assert.Single(targets.Elements);
+        Assert.Equal("course-dotnet", course.Id);
+        Assert.Empty(course.Children);
+        Assert.Equal("student-anna", Assert.Single(course.Links).FromId);
+
+        var parents = source.Execute(firstQuery with { Traversals = [new("inbound", "Attends", "Course")] });
+        Assert.Empty(parents.Elements);
+    }
+
+    [Fact]
     public void ExecuteReturnsFullElementsWhenNoFieldsAreSelected()
     {
         var result = _source.Execute(new StructuredQueryRequest { ElementType = "Student", Take = 1 });

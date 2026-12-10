@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Metagraph.Linq.Mock;
 
 public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
@@ -7,6 +9,22 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
             ? StringComparer.Ordinal.Compare(leftText, rightText)
             : Comparer<object?>.Default.Compare(left, right));
 
+    private readonly IReadOnlyList<MetagraphElementDto> _elements;
+    private readonly IReadOnlyDictionary<string, MetagraphElementDto> _elementsById;
+
+    public InMemoryMetagraphQuerySource() : this(SampleMetagraph.Elements)
+    {
+    }
+
+    private InMemoryMetagraphQuerySource(IReadOnlyList<MetagraphElementDto> elements)
+    {
+        _elements = elements;
+        _elementsById = elements.ToFrozenDictionary(element => element.Id, StringComparer.Ordinal);
+    }
+
+    /// <summary>Creates the two-element snapshot used for the first project milestone.</summary>
+    public static InMemoryMetagraphQuerySource CreateMinimal() => new(SampleMetagraph.MinimalElements);
+
     public StructuredQueryResponse Execute(
         StructuredQueryRequest request,
         CancellationToken cancellationToken = default)
@@ -15,7 +33,7 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
         cancellationToken.ThrowIfCancellationRequested();
         ValidateRequest(request);
 
-        IEnumerable<MetagraphElementDto> matches = SampleMetagraph.Elements.Where(element =>
+        IEnumerable<MetagraphElementDto> matches = _elements.Where(element =>
             (request.ElementType is null || element.Type == request.ElementType) &&
             request.Filters.All(filter => MatchesFilter(ReadField(element, filter.Field), filter)));
 
@@ -127,7 +145,7 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
         };
     }
 
-    private static IEnumerable<MetagraphElementDto> Traverse(
+    private IEnumerable<MetagraphElementDto> Traverse(
         IEnumerable<MetagraphElementDto> origins, TraversalStepDto step)
     {
         var inbound = step.Direction == "inbound";
@@ -143,7 +161,7 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
                 }
 
                 var targetId = inbound ? link.FromId : link.ToId;
-                var target = SampleMetagraph.ElementsById[targetId];
+                var target = _elementsById[targetId];
                 if ((step.TargetType is null || target.Type == step.TargetType) && seen.Add(targetId))
                 {
                     yield return target;

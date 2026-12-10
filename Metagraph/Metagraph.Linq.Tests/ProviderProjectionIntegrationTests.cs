@@ -50,6 +50,22 @@ public sealed class ProviderProjectionIntegrationTests
         Assert.Equal(1, query.Count());
     }
 
+    [Fact]
+    public async Task ScalarsRejectResponsesWithTheWrongShape()
+    {
+        var source = new InMemoryMetagraphQuerySource();
+        var elements = source.Execute(new StructuredQueryRequest { Take = 1 });
+        var rows = source.Execute(new StructuredQueryRequest { Take = 1, SelectFields = ["$id"] });
+
+        var projected = MetagraphQueryRoot.Create(new FixedSource(elements)).Select(x => x.Id);
+        Assert.Throws<InvalidOperationException>(() => projected.Count());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => projected.AnyAsync());
+
+        var full = MetagraphQueryRoot.Create(new FixedSource(rows));
+        Assert.Throws<NotSupportedException>(() => full.Any());
+        await Assert.ThrowsAsync<NotSupportedException>(() => full.CountAsync());
+    }
+
     [Theory]
     [InlineData("student-anna", "inbound", "course-graphs")]
     [InlineData("course-dotnet", "children", "topic-linq")]
@@ -154,5 +170,11 @@ public sealed class ProviderProjectionIntegrationTests
             cancellation.Cancel();
             return new StructuredQueryResponse { Revision = 42, TotalCount = 0 };
         }
+    }
+
+    private sealed class FixedSource(StructuredQueryResponse response) : IMetagraphQuerySource
+    {
+        public StructuredQueryResponse Execute(StructuredQueryRequest request, CancellationToken cancellationToken = default) =>
+            response;
     }
 }

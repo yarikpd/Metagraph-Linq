@@ -68,6 +68,32 @@ public sealed class MetagraphQueryProviderTests
         Assert.Equal("Course", source.Requests[1].ElementType);
     }
 
+    [Fact]
+    public async Task CompatibleObjectQueriesMaterializeSynchronouslyAndAsynchronously()
+    {
+        var elementSource = new CountingSource([CreateElement("student-anna", "Student")]);
+        IQueryable<object> elements = MetagraphQueryRoot.Create(elementSource).Take(1);
+
+        var syncElements = elements.ToList();
+        Assert.IsType<MetagraphElement>(Assert.Single(syncElements));
+        Assert.Equal(1, elementSource.CallCount);
+
+        var asyncElements = await elements.ToListAsync();
+        Assert.IsType<MetagraphElement>(Assert.Single(asyncElements));
+        Assert.Equal(2, elementSource.CallCount);
+
+        // Select responses contain rows, unlike the full-element response above.
+        var projectionSource = new CountingSource([], totalCount: 1,
+            rows: [new Dictionary<string, object?> { ["$id"] = "student-anna" }]);
+        IQueryable<object> ids = MetagraphQueryRoot.Create(projectionSource).Take(1).Select(element => element.Id);
+
+        Assert.Equal("student-anna", Assert.Single(ids.ToList()));
+        Assert.Equal(1, projectionSource.CallCount);
+
+        Assert.Equal("student-anna", Assert.Single(await ids.ToListAsync()));
+        Assert.Equal(2, projectionSource.CallCount);
+    }
+
     private static MetagraphElementDto CreateElement(string id, string type) =>
         new(
             id,
@@ -80,7 +106,8 @@ public sealed class MetagraphQueryProviderTests
 
     private sealed class CountingSource(
         IReadOnlyList<MetagraphElementDto> elements,
-        int totalCount = 0) : IMetagraphQuerySource
+        int totalCount = 0,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>>? rows = null) : IMetagraphQuerySource
     {
         public int CallCount { get; private set; }
 
@@ -101,12 +128,14 @@ public sealed class MetagraphQueryProviderTests
             {
                 Revision = 42,
                 TotalCount = totalCount == 0 ? elements.Count : totalCount,
-                Elements = elements
+                Elements = elements,
+                Rows = rows ?? []
             };
 
             return LastResponse;
         }
     }
+
     [Fact]
     public async Task ToListAsyncReturnsTheProjectedElements()
     {
