@@ -90,6 +90,14 @@ internal sealed class QueryTranslator<TElement>
         var field = QueryFieldReader<TElement>.Read(selector.Body, selector.Parameters[0], operation)
             ?? throw new NotSupportedException($"{operation}: expected a direct element property or GetAttribute<T>(name).");
 
+        var keyType = Nullable.GetUnderlyingType(field.Type) ?? field.Type;
+        if (keyType != typeof(string) && keyType != typeof(long) && keyType != typeof(bool))
+        {
+            throw new NotSupportedException(
+                $"{operation}: field '{field.Name}' has unsupported CLR type '{field.Type.FullName}'. " +
+                "Supported key types are string, long and bool, including nullable value types.");
+        }
+
         return request with { OrderBy = [new SortClauseDto(field.Name, operation == nameof(Queryable.OrderByDescending))] };
     }
 

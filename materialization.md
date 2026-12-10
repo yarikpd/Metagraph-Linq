@@ -84,9 +84,11 @@ provider, including ToListAsync, Count/Any and CountAsync/AnyAsync after project
 
 ## Validation
 
-.NET SDK 10.0.405. All 108 tests in the integration branch pass, including
-42 tests for participant 5 (17 full elements, 14 projections, 11 public integration)
-and all 66 existing team tests. The complete solution builds without warnings.
+.NET SDK 10.0.405. All 131 tests in the current branch pass. This includes
+the original 108 cases, the provider owner's compatible-type regression and
+22 additional review regressions. All 137 tests also pass in an isolated
+combination with PR #7 and the current main. See review-fixes.md for exact refs
+and the scope of that extra verification. Both solutions build without warnings.
 
 ```sh
 dotnet test Metagraph/Metagraph.Linq.Tests/Metagraph.Linq.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false -p:BuildInParallel=false
@@ -96,3 +98,17 @@ dotnet build Metagraph/Metagraph.slnx -m:1 -nr:false -p:UseSharedCompilation=fal
 Next checkpoint: team review, especially the provider integration and the
 MetagraphElement public root type; participant 1 connects the client facade/demo.
 The mock owner confirmed the data contract per the user's message.
+
+
+## Review fixes (10 December 2026)
+
+The compatible-result materializer fix from 1d6e1ca is retained. Result types are
+checked for assignability, so string/anonymous projections can be materialized as
+object or a compatible interface; a full query can be widened to object before Take.
+The new provider test fixture now supplies Rows for its projection response rather
+than incorrectly supplying full Elements. Production response validation is retained.
+
+QueryFieldReader rejects empty/whitespace attribute names for Where, OrderBy and
+Select. ApplyOrdering rejects unsupported key CLR types such as int, decimal and
+object before source execution. Supported keys remain string, long and bool, with
+nullable value types allowed. Nonblank attribute names are preserved without trimming.
