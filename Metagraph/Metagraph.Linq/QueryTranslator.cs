@@ -90,6 +90,13 @@ internal sealed class QueryTranslator<TElement>
         var field = QueryFieldReader<TElement>.Read(selector.Body, selector.Parameters[0], operation)
             ?? throw new NotSupportedException($"{operation}: expected a direct element property or GetAttribute<T>(name).");
 
+        if (field.Type != typeof(string) && field.Type != typeof(long) && field.Type != typeof(bool))
+        {
+            throw new NotSupportedException(
+                $"{operation}: sort field '{field.Name}' has unsupported CLR type '{field.Type.Name}'. " +
+                "Supported types are string, long and bool.");
+        }
+
         return request with { OrderBy = [new SortClauseDto(field.Name, operation == nameof(Queryable.OrderByDescending))] };
     }
 

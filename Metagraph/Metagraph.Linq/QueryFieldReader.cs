@@ -36,6 +36,11 @@ internal static class QueryFieldReader<TElement>
                 throw new NotSupportedException($"{operation}: GetAttribute<T> requires a constant string attribute name.");
             }
 
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new NotSupportedException($"{operation}: GetAttribute<T> requires a non-blank attribute name.");
+            }
+
             if (name is "$id" or "$type" or "$parentId")
             {
                 throw new NotSupportedException($"{operation}: '{name}' is reserved for a system field and cannot be queried as an attribute.");

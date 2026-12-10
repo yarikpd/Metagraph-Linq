@@ -239,9 +239,54 @@ public sealed class QueryTranslatorTests
     {
         var byId = Translator.Translate(Root.OrderBy(x => x.Id).Expression).Request;
         var byCourse = Translator.Translate(Root.OrderByDescending(x => x.GetAttribute<long>("Course")).Expression).Request;
+        var byActive = Translator.Translate(Root.OrderBy(x => x.GetAttribute<bool>("IsActive")).Expression).Request;
 
         Assert.Equal(new SortClauseDto("$id"), Assert.Single(byId.OrderBy));
         Assert.Equal(new SortClauseDto("Course", Descending: true), Assert.Single(byCourse.OrderBy));
+        Assert.Equal(new SortClauseDto("IsActive"), Assert.Single(byActive.OrderBy));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectsUnsupportedSortKeyTypeBeforeExecutingQuery(bool descending)
+    {
+        var students = Root.Where(x => x.Type == "Student");
+        var query = descending
+            ? students.OrderByDescending(x => x.GetAttribute<int>("Course"))
+            : students.OrderBy(x => x.GetAttribute<int>("Course"));
+        var source = new InMemoryMetagraphQuerySource();
+        var reachedSource = false;
+
+        var error = Assert.Throws<NotSupportedException>(() =>
+        {
+            var request = Translator.Translate(query.Expression).Request;
+            reachedSource = true;
+            source.Execute(request);
+        });
+
+        Assert.StartsWith(descending ? "OrderByDescending:" : "OrderBy:", error.Message);
+        Assert.Contains("sort field 'Course' has unsupported CLR type 'Int32'", error.Message);
+        Assert.False(reachedSource);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectsBlankAttributeNamesInFiltersAndSorting(bool whitespace)
+    {
+        var filtered = whitespace
+            ? Root.Where(x => x.GetAttribute<string>(" \t") == "Anna")
+            : Root.Where(x => x.GetAttribute<string>("") == "Anna");
+        var sorted = whitespace
+            ? Root.OrderBy(x => x.GetAttribute<string>(" \t"))
+            : Root.OrderBy(x => x.GetAttribute<string>(""));
+
+        var filterError = Assert.Throws<NotSupportedException>(() => Translator.Translate(filtered.Expression));
+        var sortError = Assert.Throws<NotSupportedException>(() => Translator.Translate(sorted.Expression));
+
+        Assert.Contains("Where: GetAttribute<T> requires a non-blank attribute name", filterError.Message);
+        Assert.Contains("OrderBy: GetAttribute<T> requires a non-blank attribute name", sortError.Message);
     }
 
     [Fact]
