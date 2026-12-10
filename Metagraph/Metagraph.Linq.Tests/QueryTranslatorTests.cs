@@ -65,6 +65,30 @@ public sealed class QueryTranslatorTests
         Assert.Contains("GetAttribute", error.Message);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("\t\r\n")]
+    public void RejectsBlankAttributeNamesBeforeInvokingAnyHandler(string name)
+    {
+        Expression<Func<TestElement, long>> accessor = x => x.GetAttribute<long>("Course");
+        var call = ((MethodCallExpression)accessor.Body).Update(accessor.Parameters[0], [Expression.Constant(name)]);
+        var predicate = Expression.Lambda<Func<TestElement, bool>>(
+            Expression.Equal(call, Expression.Constant(2L)), accessor.Parameters);
+        var query = Root.Where(predicate).Take(1);
+        var handlerCalls = 0;
+        var translator = WithHandlers((query.Expression, (_, request) =>
+        {
+            handlerCalls++;
+            return request;
+        }));
+
+        var error = Assert.Throws<NotSupportedException>(() => translator.Translate(query.Expression));
+
+        Assert.Contains("attribute name cannot be empty or whitespace", error.Message);
+        Assert.Equal(0, handlerCalls);
+    }
+
     [Fact]
     public void AcceptsNonreservedDollarPrefixAndRejectsSystemFieldCollisions()
     {

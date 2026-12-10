@@ -132,6 +132,11 @@ internal static class WhereTranslator<TElement>
                 throw Error("GetAttribute<T> requires a constant string attribute name.");
             }
 
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw Error("GetAttribute<T> attribute name cannot be empty or whitespace.");
+            }
+
             if (name is "$id" or "$type" or "$parentId")
             {
                 throw Error($"'{name}' is reserved for a system field and cannot be queried as an attribute.");
