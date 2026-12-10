@@ -1,9 +1,37 @@
-﻿using Metagraph.Linq;
+﻿using Metagraph.Linq.Mock;
 
 namespace Metagraph.Linq.Tests;
 
 public sealed class MetagraphQueryProviderTests
 {
+    [Fact]
+    public async Task OrderByAndScalarPaginationWorkAgainstTheSharedMock()
+    {
+        var source = new InMemoryMetagraphQuerySource();
+        var root = MetagraphQueryRoot.Create(source);
+        var students = root.Where(x => x.Type == "Student");
+
+        var ordered = students.OrderBy(x => x.Id);
+        var page = ordered.Skip(1).Take(2);
+        Assert.Equal(new[] { "student-boris", "student-dima" },
+            page.AsEnumerable().Select(element => element.Id));
+        Assert.Equal(2, page.Count());
+        Assert.Equal(2, await page.CountAsync());
+        Assert.True(ordered.Skip(5).Any());
+        Assert.False(root.Where(x => x.Type == "Course").Skip(5).Any());
+        Assert.False(await ordered.Take(0).AnyAsync());
+    }
+
+    [Fact]
+    public async Task NonProjectedQueriesSupportCompatibleResultTypes()
+    {
+        IQueryable<object> elements = MetagraphQueryRoot.Create(new InMemoryMetagraphQuerySource());
+        var query = elements.Take(1);
+
+        Assert.Equal("course-dotnet", Assert.IsType<MetagraphElementDto>(Assert.Single(query)).Id);
+        Assert.Equal("course-dotnet", Assert.IsType<MetagraphElementDto>(Assert.Single(await query.ToListAsync())).Id);
+    }
+
     [Fact]
     public void QueryIsDeferredAndEachEnumerationExecutesItAgain()
     {

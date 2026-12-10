@@ -16,7 +16,7 @@ public static class MetagraphQueryRoot
     }
 }
 
-internal sealed class MetagraphQueryable<T> : IQueryable<T>
+internal sealed class MetagraphQueryable<T> : IOrderedQueryable<T>
 {
     private readonly MetagraphQueryProvider _provider;
 
@@ -84,11 +84,7 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
     {
         ArgumentNullException.ThrowIfNull(expression);
 
-        if (typeof(TElement) != typeof(MetagraphElementDto))
-        {
-            throw new NotSupportedException(
-                "Projected query results will be enabled when the result materializer is integrated.");
-        }
+        EnsureElementResult<TElement>();
 
         return new MetagraphQueryable<TElement>(this, expression);
     }
@@ -112,19 +108,15 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
 
     internal IEnumerable<TElement> ExecuteSequence<TElement>(Expression expression)
     {
-        if (typeof(TElement) != typeof(MetagraphElementDto))
-        {
-            throw new NotSupportedException(
-                "Projected query results will be enabled when the result materializer is integrated.");
-        }
+        EnsureElementResult<TElement>();
 
         var response = ExecuteResponse(expression);
         return response.Elements.Cast<TElement>().ToArray();
     }
 
     internal Task<List<T>> ExecuteListAsync<T>(
-    Expression expression,
-    CancellationToken cancellationToken)
+        Expression expression,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         EnsureElementResult<T>();
@@ -157,12 +149,13 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
 
     private static void EnsureElementResult<T>()
     {
-        if (typeof(T) != typeof(MetagraphElementDto))
+        if (!typeof(T).IsAssignableFrom(typeof(MetagraphElementDto)))
         {
             throw new NotSupportedException(
                 "Projected query results will be enabled when the result materializer is integrated.");
         }
     }
+
     private object ExecuteScalar(Expression expression)
     {
         if (expression is not MethodCallExpression
@@ -187,13 +180,15 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
     }
 
     private StructuredQueryResponse ExecuteResponse(
-    Expression expression,
-    CancellationToken cancellationToken = default)
+        Expression expression,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var translation = _translator.Translate(expression);
-        return _source.Execute(translation.Request, cancellationToken);
+        var response = _source.Execute(translation.Request, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return response;
     }
 
     private IQueryable<TElement> CreateQueryCore<TElement>(Expression expression) =>
