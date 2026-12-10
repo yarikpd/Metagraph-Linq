@@ -48,8 +48,8 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
         {
             var sort = request.OrderBy[0];
             ordered = sort.Descending
-                ? candidates.OrderByDescending(element => ReadField(element, sort.Field), FieldComparer)
-                : candidates.OrderBy(element => ReadField(element, sort.Field), FieldComparer);
+                ? candidates.OrderByDescending(element => ReadSortKey(element, sort), FieldComparer)
+                : candidates.OrderBy(element => ReadSortKey(element, sort), FieldComparer);
         }
 
         var page = ordered.Skip(request.Skip);
@@ -82,6 +82,12 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
         if (request.OrderBy.Count > 1)
         {
             throw new NotSupportedException("The mock supports sorting by one field.");
+        }
+
+        if (request.OrderBy.Count == 1 && request.OrderBy[0].KeyDataType is { } keyType &&
+            keyType is not ("string" or "int64" or "bool"))
+        {
+            throw new NotSupportedException($"Sort key type '{keyType}' is not supported.");
         }
 
         if (request.Traversals.Count > 1)
@@ -180,6 +186,20 @@ public sealed class InMemoryMetagraphQuerySource : IMetagraphQuerySource
         }
 
         return row;
+    }
+
+    private static object? ReadSortKey(MetagraphElementDto element, SortClauseDto sort)
+    {
+        var key = ReadField(element, sort.Field);
+        if (sort.KeyDataType is null || key is null ||
+            (sort.KeyDataType, key) is ("string", string) or ("int64", long) or ("bool", bool))
+        {
+            return key;
+        }
+
+        throw new InvalidCastException(
+            $"Sort field '{sort.Field}' on element '{element.Id}': expected '{sort.KeyDataType}', " +
+            $"but received CLR type '{key.GetType().FullName}'.");
     }
 
     private static object? ReadField(MetagraphElementDto element, string field) => field switch

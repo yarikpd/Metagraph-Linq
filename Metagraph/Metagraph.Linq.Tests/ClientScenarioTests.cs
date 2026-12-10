@@ -36,7 +36,7 @@ public sealed class ClientScenarioTests
 
         var request = Assert.Single(source.Calls).Request;
         AssertStudentFilter(request);
-        Assert.Equal(new SortClauseDto("Name", Descending: false), Assert.Single(request.OrderBy));
+        Assert.Equal(new SortClauseDto("Name") { KeyDataType = "string" }, Assert.Single(request.OrderBy));
         Assert.Equal(1, request.Skip);
         Assert.Equal(2, request.Take);
         Assert.Equal(["$id", "Name"], request.SelectFields);
@@ -44,6 +44,36 @@ public sealed class ClientScenarioTests
         Assert.Equal(2, page.Count());
         Assert.Equal(5, source.LastResponse?.TotalCount);
         Assert.False(sorted.Skip(5).Any());
+    }
+
+    [Theory]
+    [InlineData(0, null, 1, true)]
+    [InlineData(1, 3, 1, true)]
+    [InlineData(0, 1, 1, true)]
+    [InlineData(5, null, 1, false)]
+    [InlineData(2, 0, 0, false)]
+    public async Task AnyLimitsThePageWithoutChangingPaginationOrProjection(
+        int skip, int? take, int expectedTake, bool expectedResult)
+    {
+        var query = SecondCourseStudents().OrderBy(x => x.Name).Skip(skip);
+        if (take is { } limit)
+        {
+            query = query.Take(limit);
+        }
+
+        Assert.Equal(expectedResult, query.Any());
+        Assert.Equal(expectedResult, await query.Select(x => x.Id).AnyAsync());
+
+        Assert.Collection(source.Calls,
+            call => Assert.Empty(call.Request.SelectFields),
+            call => Assert.Equal(["$id"], call.Request.SelectFields));
+        Assert.All(source.Calls, call =>
+        {
+            AssertStudentFilter(call.Request);
+            Assert.Equal(skip, call.Request.Skip);
+            Assert.Equal(expectedTake, call.Request.Take);
+            Assert.Equal("Name", Assert.Single(call.Request.OrderBy).Field);
+        });
     }
 
     [Fact]

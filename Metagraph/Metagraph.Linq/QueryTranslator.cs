@@ -91,14 +91,21 @@ internal sealed class QueryTranslator<TElement>
             ?? throw new NotSupportedException($"{operation}: expected a direct element property or GetAttribute<T>(name).");
 
         var keyType = Nullable.GetUnderlyingType(field.Type) ?? field.Type;
-        if (keyType != typeof(string) && keyType != typeof(long) && keyType != typeof(bool))
+        var keyDataType = keyType switch
         {
-            throw new NotSupportedException(
+            var type when type == typeof(string) => "string",
+            var type when type == typeof(long) => "int64",
+            var type when type == typeof(bool) => "bool",
+            _ => throw new NotSupportedException(
                 $"{operation}: field '{field.Name}' has unsupported CLR type '{field.Type.FullName}'. " +
-                "Supported key types are string, long and bool, including nullable value types.");
-        }
+                "Supported key types are string, long and bool, including nullable value types.")
+        };
 
-        return request with { OrderBy = [new SortClauseDto(field.Name, operation == nameof(Queryable.OrderByDescending))] };
+        var sort = new SortClauseDto(field.Name, operation == nameof(Queryable.OrderByDescending))
+        {
+            KeyDataType = keyDataType
+        };
+        return request with { OrderBy = [sort] };
     }
 
     private static int ReadCount(MethodCallExpression call)

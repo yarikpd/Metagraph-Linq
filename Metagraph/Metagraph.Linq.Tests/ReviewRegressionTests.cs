@@ -118,6 +118,28 @@ public sealed class ReviewRegressionTests
         Assert.Equal(6, root.OrderByDescending(x => x.GetAttribute<long?>("Course")).Select(x => x.Id).ToArray().Length);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrderingRejectsASupportedClrTypeWhenItDoesNotMatchTheStoredKey(bool descending)
+    {
+        var source = new ObservedSource();
+        var students = MetagraphQueryRoot.Create(source).Where(x => x.Type == "Student");
+        var sorted = descending
+            ? students.OrderByDescending(x => x.GetAttribute<string>("Course"))
+            : students.OrderBy(x => x.GetAttribute<string>("Course"));
+
+        var error = Assert.Throws<InvalidCastException>(() => sorted.ToArray());
+        Assert.Contains("Course", error.Message);
+        Assert.Contains("string", error.Message);
+        Assert.Contains("System.Int64", error.Message);
+
+        await Assert.ThrowsAsync<InvalidCastException>(() => sorted.AnyAsync());
+        Assert.Collection(source.Requests,
+            request => Assert.Equal("string", Assert.Single(request.OrderBy).KeyDataType),
+            request => Assert.Equal(1, request.Take));
+    }
+
     private static Expression<Func<MetagraphElement, T>> Attribute<T>(string? name)
     {
         var parameter = Expression.Parameter(typeof(MetagraphElement), "element");

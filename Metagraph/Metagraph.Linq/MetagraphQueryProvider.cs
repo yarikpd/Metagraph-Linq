@@ -100,11 +100,8 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
         return Task.FromResult(ResultMaterializer.GetPageSize(response, projection is not null));
     }
 
-    internal Task<bool> ExecuteAnyAsync<T>(Expression expression, CancellationToken cancellationToken)
-    {
-        var (response, projection) = ExecuteResponse(expression, cancellationToken);
-        return Task.FromResult(ResultMaterializer.GetPageSize(response, projection is not null) > 0);
-    }
+    internal Task<bool> ExecuteAnyAsync(Expression expression, CancellationToken cancellationToken) =>
+        Task.FromResult(ExecuteAny(expression, cancellationToken));
 
     private object ExecuteScalar(Expression expression)
     {
@@ -113,17 +110,33 @@ internal sealed class MetagraphQueryProvider : IQueryProvider
             || call.Method.Name is not (nameof(Queryable.Count) or nameof(Queryable.Any)))
             throw new NotSupportedException($"Terminal operator '{expression}' is not supported yet.");
 
+        if (call.Method.Name == nameof(Queryable.Any))
+        {
+            return ExecuteAny(call.Arguments[0]);
+        }
+
         var (response, projection) = ExecuteResponse(call.Arguments[0]);
-        var count = ResultMaterializer.GetPageSize(response, projection is not null);
-        return call.Method.Name == nameof(Queryable.Count) ? (object)count : count > 0;
+        return ResultMaterializer.GetPageSize(response, projection is not null);
+    }
+
+    private bool ExecuteAny(Expression expression, CancellationToken cancellationToken = default)
+    {
+        var (response, projection) = ExecuteResponse(expression, cancellationToken, atMostOne: true);
+        return ResultMaterializer.GetPageSize(response, projection is not null) > 0;
     }
 
     private (StructuredQueryResponse Response, LambdaExpression? Projection) ExecuteResponse(
-        Expression expression, CancellationToken cancellationToken = default)
+        Expression expression, CancellationToken cancellationToken = default, bool atMostOne = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var translation = _translator.Translate(expression);
-        var response = _source.Execute(translation.Request, cancellationToken);
+        var request = translation.Request;
+        if (atMostOne && request.Take is (null or > 1))
+        {
+            request = request with { Take = 1 };
+        }
+
+        var response = _source.Execute(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return (response, translation.Projection);
     }

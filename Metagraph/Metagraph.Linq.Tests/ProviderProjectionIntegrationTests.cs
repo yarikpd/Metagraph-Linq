@@ -21,7 +21,7 @@ public sealed class ProviderProjectionIntegrationTests
         Assert.Equal(new[] { "$id", "Name" }, request.SelectFields);
         Assert.Equal(1, request.Skip);
         Assert.Equal(2, request.Take);
-        Assert.Equal(new SortClauseDto("Name"), Assert.Single(request.OrderBy));
+        Assert.Equal(new SortClauseDto("Name") { KeyDataType = "string" }, Assert.Single(request.OrderBy));
         Assert.Collection(result,
             x => { Assert.Equal("student-boris", x.Id); Assert.Equal("Anna", x.Name); },
             x => { Assert.Equal("student-dima", x.Id); Assert.Equal("Dima", x.Name); });

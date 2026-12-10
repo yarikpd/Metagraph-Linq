@@ -38,7 +38,7 @@ public static class MetagraphQueryableAsyncExtensions
         cancellationToken.ThrowIfCancellationRequested();
 
         if (source.Provider is MetagraphQueryProvider provider)
-            return provider.ExecuteAnyAsync<T>(source.Expression, cancellationToken);
+            return provider.ExecuteAnyAsync(source.Expression, cancellationToken);
 
         throw new NotSupportedException("The query provider does not support asynchronous execution.");
     }

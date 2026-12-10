@@ -23,4 +23,8 @@ public sealed record TraversalStepDto(
     string? TargetType = null,
     int MaxDepth = 1);
 
-public sealed record SortClauseDto(string Field, bool Descending = false);
+public sealed record SortClauseDto(string Field, bool Descending = false)
+{
+    /// <summary>The expected literal type of the sort key, if specified.</summary>
+    public string? KeyDataType { get; init; }
+}

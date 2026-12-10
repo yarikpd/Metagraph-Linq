@@ -169,7 +169,7 @@ public sealed class QueryTranslatorTests
         var translator = WithHandlers(
             (projected.Expression, (_, request) =>
             {
-                Assert.Equal(new SortClauseDto("Name"), Assert.Single(request.OrderBy));
+                Assert.Equal(new SortClauseDto("Name") { KeyDataType = "string" }, Assert.Single(request.OrderBy));
                 Assert.Equal(1, request.Skip);
                 Assert.Equal(2, request.Take);
                 return request with { SelectFields = ["$id", "Name"] };
@@ -230,7 +230,7 @@ public sealed class QueryTranslatorTests
         var request = Translator.Translate(query.Expression).Request;
         var response = new InMemoryMetagraphQuerySource().Execute(request);
 
-        Assert.Equal(new SortClauseDto("Name", Descending: true), Assert.Single(request.OrderBy));
+        Assert.Equal(new SortClauseDto("Name", Descending: true) { KeyDataType = "string" }, Assert.Single(request.OrderBy));
         Assert.Equal(new[] { "student-anna", "student-boris" }, response.Elements.Select(element => element.Id));
     }
 
@@ -240,8 +240,8 @@ public sealed class QueryTranslatorTests
         var byId = Translator.Translate(Root.OrderBy(x => x.Id).Expression).Request;
         var byCourse = Translator.Translate(Root.OrderByDescending(x => x.GetAttribute<long>("Course")).Expression).Request;
 
-        Assert.Equal(new SortClauseDto("$id"), Assert.Single(byId.OrderBy));
-        Assert.Equal(new SortClauseDto("Course", Descending: true), Assert.Single(byCourse.OrderBy));
+        Assert.Equal(new SortClauseDto("$id") { KeyDataType = "string" }, Assert.Single(byId.OrderBy));
+        Assert.Equal(new SortClauseDto("Course", Descending: true) { KeyDataType = "int64" }, Assert.Single(byCourse.OrderBy));
     }
 
     [Fact]
