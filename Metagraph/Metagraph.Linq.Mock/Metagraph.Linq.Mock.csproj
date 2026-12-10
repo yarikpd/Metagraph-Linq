@@ -6,4 +6,8 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="../Metagraph.Linq/Metagraph.Linq.csproj" />
+    </ItemGroup>
+
 </Project>
