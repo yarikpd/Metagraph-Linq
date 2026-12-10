@@ -4,15 +4,15 @@ using Metagraph.Linq;
 using Metagraph.Linq.Mock;
 
 Console.OutputEncoding = Encoding.UTF8;
-var metagraph = new MetagraphClient(new PrintingQuerySource(new InMemoryMetagraphQuerySource()));
+var minimal = new MetagraphClient(new PrintingQuerySource(InMemoryMetagraphQuerySource.CreateMinimal()));
 
-Console.WriteLine("Первый запрос — студенты на полном наборе");
+Console.WriteLine("Первый запрос — студенты на минимальном наборе");
 Console.WriteLine("""
-    await metagraph.Elements
+    await minimal.Elements
         .Where(x => x.Type == "Student").Take(10).ToListAsync(ct);
     """);
 var ct = CancellationToken.None;
-var firstStudents = await metagraph.Elements
+var firstStudents = await minimal.Elements
     .Where(x => x.Type == "Student")
     .Take(10)
     .ToListAsync(ct);
@@ -22,6 +22,7 @@ foreach (var student in firstStudents)
 }
 
 Console.WriteLine();
+var metagraph = new MetagraphClient(new PrintingQuerySource(new InMemoryMetagraphQuerySource()));
 var course = 2L;
 var students = metagraph.Elements
     .Where(x => x.Type == "Student")

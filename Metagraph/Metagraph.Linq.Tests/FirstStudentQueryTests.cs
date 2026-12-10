@@ -32,9 +32,7 @@ public sealed class FirstStudentQueryTests
     [Fact]
     public async Task WhereStudentTakeTenReadsOnlyAnnaFromMinimalDataset()
     {
-        var seed = new InMemoryMetagraphQuerySource().Execute(new StructuredQueryRequest { Take = 2 });
-        Assert.Equal(["course-dotnet", "student-anna"], seed.Elements.Select(x => x.Id));
-        var source = new RecordingQuerySource(new MinimalDatasetSource(seed));
+        var source = new RecordingQuerySource(InMemoryMetagraphQuerySource.CreateMinimal());
         using var cancellation = new CancellationTokenSource();
 
         var query = new MetagraphClient(source).Elements.Where(x => x.Type == "Student").Take(10);
@@ -47,19 +45,5 @@ public sealed class FirstStudentQueryTests
         Assert.Equal(cancellation.Token, call.Token);
         Assert.Equal("student-anna", student.Id);
         Assert.Equal("Student", student.Type);
-    }
-
-    private sealed class MinimalDatasetSource(StructuredQueryResponse seed) : IMetagraphQuerySource
-    {
-        public StructuredQueryResponse Execute(StructuredQueryRequest request, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var matches = seed.Elements.Where(x => x.Type == request.ElementType).ToArray();
-            return seed with
-            {
-                TotalCount = matches.Length,
-                Elements = matches.Take(request.Take ?? matches.Length).ToArray()
-            };
-        }
     }
 }

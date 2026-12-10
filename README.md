@@ -50,7 +50,7 @@ dotnet run --project Metagraph.Linq.Demo --no-build --artifacts-path $artifacts
 
 ### Первый запрос из плана
 
-`Where(x => x.Type == "Student").Take(10).ToListAsync(ct)` возвращает шесть ID студентов на полном моке. На минимальном наборе из `plan.md` тот же запрос возвращает только `student-anna`.
+`Where(x => x.Type == "Student").Take(10).ToListAsync(ct)` в демо использует общий мок в минимальном режиме (`InMemoryMetagraphQuerySource.CreateMinimal()`) и возвращает `student-anna`. Сценарии A и B используют полный набор.
 
 ### Сценарий A. Страница студентов второго курса
 
