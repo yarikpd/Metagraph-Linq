@@ -6,11 +6,6 @@ namespace Metagraph.Linq;
 
 internal static class WhereTranslator<TElement>
 {
-    private static readonly MethodInfo? AttributeAccessor =
-        typeof(TElement).GetMethod("GetAttribute", genericParameterCount: 1,
-            bindingAttr: BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding,
-            binder: null, types: [typeof(string)], modifiers: null);
-
     private static readonly MethodInfo StringEquality =
         typeof(string).GetMethod("op_Equality", [typeof(string), typeof(string)])!;
 
@@ -60,10 +55,10 @@ internal static class WhereTranslator<TElement>
         }
 
         var valueExpression = comparison.Right;
-        var field = ReadField(comparison.Left, parameter);
+        var field = QueryFieldReader<TElement>.Read(comparison.Left, parameter, nameof(Queryable.Where));
         if (field is null)
         {
-            field = ReadField(comparison.Right, parameter);
+            field = QueryFieldReader<TElement>.Read(comparison.Right, parameter, nameof(Queryable.Where));
             valueExpression = comparison.Left;
             comparisonOperator = Reverse(comparisonOperator);
         }
@@ -106,43 +101,6 @@ internal static class WhereTranslator<TElement>
         }
     }
 
-    private static FieldReference? ReadField(Expression expression, ParameterExpression parameter)
-    {
-        if (expression is MemberExpression { Member: PropertyInfo property } member && member.Expression == parameter
-            && property.PropertyType == typeof(string))
-        {
-            return property.Name switch
-            {
-                "Id" => new("$id", property.PropertyType, false),
-                "Type" => new("$type", property.PropertyType, false),
-                "ParentId" => new("$parentId", property.PropertyType, false),
-                "Name" => new("Name", property.PropertyType, true),
-                _ => null
-            };
-        }
-
-        if (expression is MethodCallExpression call && call.Object == parameter && call.Method.IsGenericMethod
-            && AttributeAccessor is { } accessor
-            && call.Method.GetGenericMethodDefinition().GetBaseDefinition()
-                .HasSameMetadataDefinitionAs(accessor.GetBaseDefinition())
-            && call.Type == call.Method.GetGenericArguments()[0])
-        {
-            if (call.Arguments[0] is not ConstantExpression { Value: string name })
-            {
-                throw Error("GetAttribute<T> requires a constant string attribute name.");
-            }
-
-            if (name is "$id" or "$type" or "$parentId")
-            {
-                throw Error($"'{name}' is reserved for a system field and cannot be queried as an attribute.");
-            }
-
-            return new FieldReference(name, call.Type, true);
-        }
-
-        return null;
-    }
-
     private static object? ReadValue(Expression expression)
     {
         if (expression is ConstantExpression constant)
@@ -183,6 +141,4 @@ internal static class WhereTranslator<TElement>
     };
 
     private static NotSupportedException Error(string reason) => new($"Where: {reason}");
-
-    private readonly record struct FieldReference(string Name, Type Type, bool IsAttribute);
 }

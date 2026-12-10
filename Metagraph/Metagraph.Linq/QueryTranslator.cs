@@ -67,10 +67,48 @@ internal sealed class QueryTranslator<TElement>
     }
 
     private Func<MethodCallExpression, StructuredQueryRequest, StructuredQueryRequest> ResolveHandler(
-        MethodCallExpression call) =>
-        _operatorHandlers.TryGetValue(GetDefinition(call.Method), out var translate)
-            ? translate
-            : throw new NotSupportedException($"{call.Method.Name}: no translation handler is registered.");
+        MethodCallExpression call)
+    {
+        if (_operatorHandlers.TryGetValue(GetDefinition(call.Method), out var translate))
+        {
+            return translate;
+        }
+
+        return GetStage(call) switch
+        {
+            QueryStage.OrderBy => ApplyOrdering,
+            QueryStage.Skip => static (operation, request) => request with { Skip = ReadCount(operation) },
+            QueryStage.Take => static (operation, request) => request with { Take = ReadCount(operation) },
+            _ => throw new NotSupportedException($"{call.Method.Name}: no translation handler is registered.")
+        };
+    }
+
+    private static StructuredQueryRequest ApplyOrdering(MethodCallExpression call, StructuredQueryRequest request)
+    {
+        var selector = GetLambda(call);
+        string operation = call.Method.Name;
+        var field = QueryFieldReader<TElement>.Read(selector.Body, selector.Parameters[0], operation)
+            ?? throw new NotSupportedException($"{operation}: expected a direct element property or GetAttribute<T>(name).");
+
+        if (field.Type != typeof(string) && field.Type != typeof(long) && field.Type != typeof(bool))
+        {
+            throw new NotSupportedException(
+                $"{operation}: sort field '{field.Name}' has unsupported CLR type '{field.Type.Name}'. " +
+                "Supported types are string, long and bool.");
+        }
+
+        return request with { OrderBy = [new SortClauseDto(field.Name, operation == nameof(Queryable.OrderByDescending))] };
+    }
+
+    private static int ReadCount(MethodCallExpression call)
+    {
+        if (call.Arguments[1] is not ConstantExpression { Value: int count })
+        {
+            throw new NotSupportedException($"{call.Method.Name}: expected a constant integer count.");
+        }
+
+        return Math.Max(0, count);
+    }
 
     private void ValidateOrder(IEnumerable<MethodCallExpression> calls)
     {
